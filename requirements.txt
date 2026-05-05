@@ -1,0 +1,21 @@
+# AgriPredict KPK — Python dependencies
+# Install with: pip install -r requirements.txt
+
+# Web framework
+flask>=3.0.0
+gunicorn>=21.0.0          # production WSGI server
+
+# ML
+scikit-learn>=1.4.0
+tensorflow>=2.15.0        # ANN training + inference
+joblib>=1.3.0             # model serialization
+
+# Data
+numpy>=1.26.0
+pandas>=2.2.0
+
+# HTTP / APIs
+requests>=2.31.0
+
+# Plotting (training only — not needed in production)
+matplotlib>=3.8.0

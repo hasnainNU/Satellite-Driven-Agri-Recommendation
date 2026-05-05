@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriPredict KPK — AI Crop Intelligence</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Design Tokens ──────────────────────────────────────────────────── */
+    :root {
+      --soil-dark:     #1a1208;
+      --soil-mid:      #2e1f0a;
+      --soil-warm:     #3d2b12;
+      --amber:         #c8860a;
+      --amber-light:   #e8a020;
+      --amber-pale:    #f5d78e;
+      --green-deep:    #1a3320;
+      --green-mid:     #2d6a4f;
+      --green-light:   #52b788;
+      --green-pale:    #b7e4c7;
+      --stone:         #8b7355;
+      --stone-light:   #c4a882;
+      --stone-pale:    #f0e8d8;
+      --cream:         #faf6ee;
+      --text-primary:  #f0e8d8;
+      --text-dim:      #9e8b6e;
+      --text-dark:     #1a1208;
+      --panel-bg:      rgba(20, 13, 5, 0.96);
+      --panel-border:  rgba(200, 134, 10, 0.25);
+      --zone-1:        #d4a017;
+      --zone-2:        #52b788;
+      --zone-3:        #2d6a4f;
+      --zone-4:        #c1440e;
+    }
+
+    /* ── Reset & Base ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'DM Sans', sans-serif;
+      background: var(--soil-dark);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────────────────── */
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 400px;
+      grid-template-rows: 48px 1fr;
+      height: 100vh;
+    }
+
+    /* ── Top Bar ────────────────────────────────────────────────────────── */
+    .topbar {
+      grid-column: 1 / -1;
+      background: var(--soil-dark);
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+      z-index: 1000;
+    }
+
+    .topbar-logo {
+      font-family: 'Playfair Display', serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--amber-light);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .topbar-logo span {
+      color: var(--green-light);
+      font-size: 13px;
+      font-family: 'DM Mono', monospace;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      margin-left: 10px;
+    }
+
+    .topbar-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--panel-border);
+    }
+
+    .topbar-hint {
+      font-size: 12px;
+      color: var(--text-dim);
+      font-family: 'DM Mono', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    .topbar-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: 'DM Mono', monospace;
+    }
+
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green-light);
+      animation: pulse 2.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ── Map ────────────────────────────────────────────────────────────── */
+    #map {
+      grid-column: 1;
+      grid-row: 2;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Leaflet overrides */
+    .leaflet-control-attribution { font-size: 9px !important; opacity: 0.5; }
+    .leaflet-control-zoom a {
+      background: var(--soil-dark) !important;
+      color: var(--amber-light) !important;
+      border-color: var(--panel-border) !important;
+    }
+    .leaflet-control-zoom a:hover { background: var(--soil-warm) !important; }
+
+    /* Click marker */
+    .click-marker-icon {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--amber-light);
+      border: 3px solid white;
+      box-shadow: 0 0 0 3px rgba(200,134,10,0.4), 0 4px 12px rgba(0,0,0,0.5);
+    }
+
+    /* Map crosshair overlay hint */
+    .map-hint {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20,13,5,0.85);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      color: var(--text-dim);
+      z-index: 900;
+      pointer-events: none;
+      transition: opacity 0.5s;
+    }
+
+    .map-hint.hidden { opacity: 0; }
+
+    /* ── Sidebar ────────────────────────────────────────────────────────── */
+    .sidebar {
+      grid-column: 2;
+      grid-row: 2;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-track { background: transparent; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 2px; }
+
+    /* ── Sidebar: Idle State ─────────────────────────────────────────────── */
+    .idle-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 32px;
+      text-align: center;
+      gap: 16px;
+    }
+
+    .idle-icon {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(200,134,10,0.15), transparent 70%);
+      border: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+    }
+
+    .idle-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 18px;
+      color: var(--stone-light);
+    }
+
+    .idle-desc {
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.7;
+      font-family: 'DM Mono', monospace;
+      max-width: 280px;
+    }
+
+    /* ── Sidebar: Loading State ──────────────────────────────────────────── */
+    .loading-state {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 32px;
+      gap: 20px;
+    }
+
+    .spinner {
+      width: 44px; height: 44px;
+      border: 2px solid var(--panel-border);
+      border-top-color: var(--amber-light);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+    }
+
+    .loading-coords {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--amber);
+    }
+
+    /* ── Sidebar: Result State ───────────────────────────────────────────── */
+    .result-state {
+      display: none;
+      flex-direction: column;
+    }
+
+    /* Prediction card */
+    .prediction-card {
+      padding: 24px 24px 20px;
+      border-bottom: 1px solid var(--panel-border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .prediction-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(200,134,10,0.08), transparent 60%);
+      pointer-events: none;
+    }
+
+    .pred-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .pred-crop {
+      font-family: 'Playfair Display', serif;
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--amber-light);
+      line-height: 1;
+      margin-bottom: 12px;
+    }
+
+    .pred-crop-emoji {
+      font-size: 24px;
+      margin-right: 8px;
+    }
+
+    /* Confidence bar */
+    .conf-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .conf-bar-track {
+      flex: 1;
+      height: 4px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .conf-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green-mid), var(--green-light));
+      border-radius: 2px;
+      transition: width 0.8s cubic-bezier(.4,0,.2,1);
+    }
+
+    .conf-value {
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--green-light);
+      min-width: 40px;
+      text-align: right;
+    }
+
+    .pred-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .meta-chip {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--panel-border);
+      color: var(--text-dim);
+      letter-spacing: 0.04em;
+    }
+
+    .meta-chip.zone-chip {
+      border-color: currentColor;
+    }
+
+    /* ── Alternatives ────────────────────────────────────────────────────── */
+    .alt-section {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .section-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .alt-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .alt-name {
+      font-size: 13px;
+      color: var(--stone-light);
+      min-width: 90px;
+    }
+
+    .alt-bar-track {
+      flex: 1;
+      height: 3px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .alt-bar-fill {
+      height: 100%;
+      background: var(--stone);
+      border-radius: 2px;
+      transition: width 0.8s cubic-bezier(.4,0,.2,1) 0.2s;
+    }
+
+    .alt-pct {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      min-width: 36px;
+      text-align: right;
+    }
+
+    /* ── Soil & Climate Stats ─────────────────────────────────────────────── */
+    .stats-section {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat-cell {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .stat-key {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .stat-val {
+      font-family: 'DM Mono', monospace;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .stat-unit {
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-left: 2px;
+    }
+
+    /* ── PARC Validation Strip ────────────────────────────────────────────── */
+    .validation-section {
+      padding: 16px 24px;
+    }
+
+    .val-source {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+
+    .val-crops {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .val-crop-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .val-rank {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+      min-width: 16px;
+    }
+
+    .val-crop-name {
+      font-size: 13px;
+      color: var(--stone-light);
+      flex: 1;
+    }
+
+    .val-season-chip {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: var(--text-dim);
+    }
+
+    .val-match {
+      font-size: 14px;
+    }
+
+    /* ── Error State ─────────────────────────────────────────────────────── */
+    .error-state {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 32px;
+      text-align: center;
+      gap: 12px;
+    }
+
+    .error-icon { font-size: 32px; }
+
+    .error-msg {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: #c1440e;
+      line-height: 1.7;
+      max-width: 300px;
+    }
+
+    .retry-btn {
+      margin-top: 8px;
+      padding: 8px 20px;
+      background: transparent;
+      border: 1px solid var(--panel-border);
+      border-radius: 4px;
+      color: var(--text-dim);
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      cursor: pointer;
+      letter-spacing: 0.06em;
+      transition: all 0.2s;
+    }
+
+    .retry-btn:hover {
+      border-color: var(--amber);
+      color: var(--amber-light);
+    }
+
+    /* ── Agro-zone legend ────────────────────────────────────────────────── */
+    .zone-legend {
+      position: absolute;
+      bottom: 60px;
+      right: 410px;
+      background: rgba(20,13,5,0.9);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      z-index: 900;
+      pointer-events: none;
+    }
+
+    .zone-legend-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .zone-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 5px;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--stone-light);
+    }
+
+    .zone-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Responsive ──────────────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 48px 45vh 1fr;
+        overflow-y: auto;
+        height: auto;
+        min-height: 100vh;
+      }
+
+      #map { grid-row: 2; grid-column: 1; height: 45vh; }
+
+      .sidebar {
+        grid-row: 3; grid-column: 1;
+        border-left: none;
+        border-top: 1px solid var(--panel-border);
+        overflow-y: visible;
+      }
+
+      .zone-legend { display: none; }
+      html, body { overflow: auto; }
+    }
+
+    /* ── Crop emoji map ──────────────────────────────────────────────────── */
+    /* Injected via JS */
+  </style>
+</head>
+
+<body>
+<div class="app">
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      AgriPredict
+      <span>KPK EDITION · v1.0</span>
+    </div>
+    <div class="topbar-divider"></div>
+    <div class="topbar-hint">Click anywhere on the map to get an AI crop prediction</div>
+    <div class="topbar-status">
+      <div class="status-dot"></div>
+      <span id="status-text">Ready</span>
+    </div>
+  </header>
+
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Zone Legend (overlaid on map) -->
+  <div class="zone-legend">
+    <div class="zone-legend-title">Agro-Zones</div>
+    <div class="zone-legend-item"><div class="zone-dot" style="background:var(--zone-1)"></div>Peshawar Valley</div>
+    <div class="zone-legend-item"><div class="zone-dot" style="background:var(--zone-2)"></div>Mardan / Swabi Belt</div>
+    <div class="zone-legend-item"><div class="zone-dot" style="background:var(--zone-3)"></div>Northern Mountains</div>
+    <div class="zone-legend-item"><div class="zone-dot" style="background:var(--zone-4)"></div>Southern Plains</div>
+  </div>
+
+  <!-- Map hint -->
+  <div class="map-hint" id="map-hint">↖ Click the map to analyse a location</div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+
+    <!-- Idle -->
+    <div class="idle-state" id="state-idle">
+      <div class="idle-icon">🌾</div>
+      <div class="idle-title">No location selected</div>
+      <div class="idle-desc">
+        Click anywhere on the satellite map to fetch live soil &amp; climate data and receive an AI-powered crop recommendation.
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading-state" id="state-loading">
+      <div class="spinner"></div>
+      <div class="loading-coords" id="loading-coords">—</div>
+      <div class="loading-label">Fetching satellite + soil data...</div>
+    </div>
+
+    <!-- Error -->
+    <div class="error-state" id="state-error">
+      <div class="error-icon">⚠️</div>
+      <div class="error-msg" id="error-msg">Something went wrong. Check your connection and try again.</div>
+      <button class="retry-btn" onclick="resetToIdle()">← Try another location</button>
+    </div>
+
+    <!-- Result -->
+    <div class="result-state" id="state-result">
+
+      <!-- Prediction Card -->
+      <div class="prediction-card">
+        <div class="pred-label">AI Recommendation</div>
+        <div class="pred-crop">
+          <span class="pred-crop-emoji" id="pred-emoji"></span>
+          <span id="pred-crop-name">—</span>
+        </div>
+        <div class="conf-row">
+          <div class="conf-bar-track">
+            <div class="conf-bar-fill" id="conf-bar" style="width:0%"></div>
+          </div>
+          <div class="conf-value" id="conf-value">—</div>
+        </div>
+        <div class="pred-meta" id="pred-meta"></div>
+      </div>
+
+      <!-- Alternatives -->
+      <div class="alt-section">
+        <div class="section-title">Alternative Crops</div>
+        <div id="alt-list"></div>
+      </div>
+
+      <!-- Soil & Climate Stats -->
+      <div class="stats-section">
+        <div class="section-title">Soil &amp; Climate Readings</div>
+        <div class="stats-grid" id="stats-grid"></div>
+      </div>
+
+      <!-- PARC / KP CRS Validation -->
+      <div class="validation-section">
+        <div class="section-title">District Validation</div>
+        <div class="val-source" id="val-source"></div>
+        <div class="val-crops" id="val-crops"></div>
+      </div>
+
+    </div><!-- /result-state -->
+
+  </aside>
+</div><!-- /app -->
+
+<script>
+// ── Crop emoji lookup ─────────────────────────────────────────────────────────
+const CROP_EMOJI = {
+  Wheat: '🌾', Maize: '🌽', Tobacco: '🍂', Sugarcane: '🎋',
+  Rice: '🍚', Apple: '🍎', Peach: '🍑', Plum: '🍇',
+  Potato: '🥔', Barley: '🌿', Sorghum: '🌱', Cotton: '☁️', Olive: '🫒',
+};
+
+// ── Stat display config ───────────────────────────────────────────────────────
+const STAT_CONFIG = [
+  { key: 'temperature', label: 'Temp',      unit: '°C'   },
+  { key: 'rainfall',    label: 'Rainfall',  unit: 'mm'   },
+  { key: 'humidity',    label: 'Humidity',  unit: '%'    },
+  { key: 'elevation',   label: 'Elevation', unit: 'm'    },
+  { key: 'N',           label: 'Nitrogen',  unit: 'cg/kg'},
+  { key: 'ph',          label: 'pH',        unit: ''     },
+  { key: 'soc',         label: 'SOC',       unit: 'g/kg' },
+  { key: 'P',           label: 'Phosphorus',unit: 'est.' },
+  { key: 'K',           label: 'Potassium', unit: 'est.' },
+];
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let currentMarker = null;
+let lastLat = null, lastLon = null;
+
+// ── Map init ──────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [34.0, 71.5],
+  zoom: 8,
+  zoomControl: true,
+});
+
+// ESRI World Imagery satellite layer
+L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {
+    attribution: 'Tiles &copy; Esri | USGS, NOAA',
+    maxZoom: 18,
+  }
+).addTo(map);
+
+// OSM labels overlay (semi-transparent, for place names)
+L.tileLayer(
+  'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
+  { attribution: '&copy; CartoDB', opacity: 0.7, maxZoom: 18 }
+).addTo(map);
+
+// ── Custom click marker icon ──────────────────────────────────────────────────
+const clickIcon = L.divIcon({
+  className: '',
+  html: '<div class="click-marker-icon"></div>',
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
+
+// ── KPK polygon (simplified district-level convex hull) ──────────────────────
+// Tighter than the old 30–37°N bbox — excludes GB, Punjab, Afghanistan.
+// Points: [lat, lon] going clockwise around KPK's rough border.
+const KPK_POLYGON = [
+  [37.10, 71.60], [36.90, 72.60], [36.40, 72.90], [35.90, 74.10],
+  [35.40, 73.80], [35.00, 73.40], [34.50, 73.90], [34.00, 73.60],
+  [33.80, 73.00], [33.20, 71.80], [32.90, 70.60], [31.80, 70.40],
+  [31.10, 69.90], [31.50, 70.20], [32.40, 70.50], [33.00, 70.30],
+  [33.60, 70.00], [34.20, 70.20], [35.00, 71.00], [35.80, 71.60],
+  [36.40, 71.60], [37.10, 71.60],
+];
+
+function pointInPolygon(lat, lon, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [yi, xi] = polygon[i];
+    const [yj, xj] = polygon[j];
+    const intersect = ((yi > lat) !== (yj > lat)) &&
+      (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LAND SUITABILITY CHECK — Four-layer system
+// ══════════════════════════════════════════════════════════════════════════════
+//
+// Layer 1 — KPK polygon boundary check (instant, done in click handler)
+// Layer 2 — Elevation pre-check via Open-Meteo (>2800m = mountains/glaciers)
+// Layer 3 — Nominatim reverse-geocode: classifies land type from OSM place data
+//           (road, river, lake, sea, mountain, building, forest, urban, etc.)
+// Layer 4 — Overpass fine-grained tag check at click point (fallback/confirm)
+//
+// Every non-agricultural result returns a SPECIFIC human-readable message
+// telling the user exactly what land type they clicked and suggesting
+// they try agricultural land instead.
+// ══════════════════════════════════════════════════════════════════════════════
+
+async function getElevation(lat, lon) {
+  try {
+    const url = `https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    const data = await resp.json();
+    return data?.elevation?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// ── Layer 3: Nominatim reverse-geocode land classifier ────────────────────────
+// Uses OSM Nominatim to determine what feature is at a coordinate.
+// Returns { ok, reason, landType } where landType is a short category string.
+async function classifyLandViaNominatim(lat, lon, elevationM) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=1&extratags=1&zoom=18`;
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'AgriPredict-KPK/1.0 (crop-prediction-research)' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) return { ok: null }; // can't determine — proceed to Overpass
+    const data = await resp.json();
+
+    const cls   = (data.class  || '').toLowerCase();
+    const type  = (data.type   || '').toLowerCase();
+    const name  = data.name    || data.display_name || '';
+    const extra = data.extratags || {};
+    const addr  = data.address  || {};
+
+    // ── Road / Highway ─────────────────────────────────────────────────────
+    if (cls === 'highway') {
+      const roadType = type.replace(/_/g, ' ');
+      return {
+        ok: false,
+        landType: 'road',
+        reason: `⛔ This is a ${roadType} (road). Crops cannot be grown on road surfaces. Please click on agricultural land instead.`
+      };
+    }
+
+    // ── Water bodies: rivers, streams, canals ──────────────────────────────
+    if (cls === 'waterway') {
+      const waterType = type.replace(/_/g, ' ');
+      return {
+        ok: false,
+        landType: 'waterway',
+        reason: `💧 This is a ${waterType}. Crops cannot be grown on water. Please select dry agricultural land instead.`
+      };
+    }
+
+    // ── Water bodies: lakes, seas, reservoirs, ponds ──────────────────────
+    if (cls === 'natural' && (type === 'water' || type === 'bay' || type === 'strait')) {
+      return {
+        ok: false,
+        landType: 'water',
+        reason: `🌊 This is a body of water (${name || type}). Crops cannot be grown on water. Please select dry agricultural land instead.`
+      };
+    }
+    if (cls === 'place' && (type === 'sea' || type === 'ocean')) {
+      return {
+        ok: false,
+        landType: 'sea',
+        reason: `🌊 This is a sea or ocean. Crops cannot be grown on water. Please select agricultural land on solid ground.`
+      };
+    }
+    if (cls === 'landuse' && (type === 'reservoir' || type === 'basin')) {
+      return {
+        ok: false,
+        landType: 'reservoir',
+        reason: `💧 This is a reservoir or water basin. Please select dry agricultural land instead.`
+      };
+    }
+
+    // ── Mountain peaks, ridges, summits ───────────────────────────────────
+    if (cls === 'natural' && (type === 'peak' || type === 'ridge' || type === 'saddle' || type === 'volcano' || type === 'mountain_range')) {
+      const elStr = elevationM !== null ? ` at ${Math.round(elevationM)}m elevation` : '';
+      return {
+        ok: false,
+        landType: 'mountain',
+        reason: `🏔️ This is a mountain${name ? ' (' + name + ')' : ''}${elStr}. Crops cannot be grown on mountain peaks. Please select a valley or flatland area instead.`
+      };
+    }
+
+    // ── Cliffs, bare rock, glaciers, scree ────────────────────────────────
+    if (cls === 'natural' && (type === 'cliff' || type === 'bare_rock' || type === 'scree' || type === 'shingle')) {
+      return {
+        ok: false,
+        landType: 'bare_rock',
+        reason: `🪨 This is bare rocky terrain (${type.replace(/_/g,' ')}). Crops cannot be grown here. Please select agricultural land in a valley or plain instead.`
+      };
+    }
+    if (cls === 'natural' && type === 'glacier') {
+      return {
+        ok: false,
+        landType: 'glacier',
+        reason: `🧊 This is a glacier. Crops cannot be grown on glacial ice. Please select lower-elevation farmland instead.`
+      };
+    }
+
+    // ── Buildings / constructed structures ────────────────────────────────
+    if (cls === 'building' || (extra && extra.building)) {
+      return {
+        ok: false,
+        landType: 'building',
+        reason: `🏠 This location has a building on it. Crops cannot be grown here. Please select open agricultural land instead.`
+      };
+    }
+    // Amenities imply built-up area
+    if (cls === 'amenity' || cls === 'shop' || cls === 'office' || cls === 'tourism') {
+      return {
+        ok: false,
+        landType: 'building',
+        reason: `🏢 This appears to be a built-up or commercial area. Crops cannot be grown here. Please select open agricultural land instead.`
+      };
+    }
+
+    // ── Urban / residential / industrial ──────────────────────────────────
+    if (cls === 'landuse' && (type === 'residential' || type === 'commercial' || type === 'industrial' || type === 'retail')) {
+      return {
+        ok: false,
+        landType: 'urban',
+        reason: `🏙️ This is an urban ${type} area. Crops cannot be grown here. Please select open agricultural land outside built-up areas.`
+      };
+    }
+    if (cls === 'place' && (type === 'city' || type === 'town' || type === 'village' || type === 'suburb' || type === 'neighbourhood')) {
+      return {
+        ok: false,
+        landType: 'urban',
+        reason: `🏘️ This appears to be inside a ${type} (${name || 'settlement'}). Crops cannot be predicted for urban or residential areas. Please select open agricultural land instead.`
+      };
+    }
+
+    // ── Forests / woodlands ───────────────────────────────────────────────
+    if ((cls === 'landuse' || cls === 'natural') && (type === 'forest' || type === 'wood' || type === 'scrub')) {
+      return {
+        ok: false,
+        landType: 'forest',
+        reason: `🌲 This is forested or woodland terrain. Crops cannot be predicted for forests. Please select open agricultural or farmland instead.`
+      };
+    }
+
+    // ── Protected areas / national parks ──────────────────────────────────
+    if (cls === 'boundary' && (type === 'national_park' || type === 'protected_area')) {
+      return {
+        ok: false,
+        landType: 'protected',
+        reason: `🛡️ This is a protected area or national park (${name || type}). Farming is restricted here. Please select open agricultural land instead.`
+      };
+    }
+    if (cls === 'leisure' && (type === 'nature_reserve' || type === 'park')) {
+      return {
+        ok: false,
+        landType: 'protected',
+        reason: `🌿 This is a nature reserve or park. Farming is not permitted here. Please select open agricultural land instead.`
+      };
+    }
+
+    // ── Military / restricted ─────────────────────────────────────────────
+    if (cls === 'landuse' && type === 'military') {
+      return {
+        ok: false,
+        landType: 'military',
+        reason: `⚠️ This is a military zone. Access and farming are restricted here. Please select open agricultural land instead.`
+      };
+    }
+
+    // ── Cemetery, quarry, landfill ────────────────────────────────────────
+    if (cls === 'landuse' && (type === 'cemetery' || type === 'quarry' || type === 'landfill')) {
+      return {
+        ok: false,
+        landType: type,
+        reason: `⛔ This land is designated as "${type}" — not suitable for crop prediction. Please select agricultural land instead.`
+      };
+    }
+
+    // ── Aeroway (airport, runway) ──────────────────────────────────────────
+    if (cls === 'aeroway') {
+      return {
+        ok: false,
+        landType: 'aeroway',
+        reason: `✈️ This appears to be airport or runway infrastructure. Crops cannot be grown here. Please select agricultural land instead.`
+      };
+    }
+
+    // ── Agricultural land (explicitly confirmed) ───────────────────────────
+    if (cls === 'landuse' && (type === 'farmland' || type === 'farm' || type === 'orchard' || type === 'vineyard' || type === 'greenhouse_horticulture' || type === 'meadow' || type === 'allotments')) {
+      return { ok: true, landType: 'farmland', reason: null };
+    }
+
+    // ── Unknown / untagged — let Overpass decide ───────────────────────────
+    return { ok: null, landType: 'unknown', reason: null };
+
+  } catch {
+    // Nominatim unreachable — pass through to Overpass
+    return { ok: null, landType: 'unknown', reason: null };
+  }
+}
+
+// ── Layer 4: Overpass fine-grained tag check ───────────────────────────────────
+async function checkLandViaOverpass(lat, lon, elevationM) {
+  const r_tight = 0.00020;  // ~20m
+  const r_wide  = 0.00040;  // ~40m for waterways
+
+  const blockQuery = `
+    [out:json][timeout:12];
+    (
+      way["highway"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      node["highway"~"^(traffic_signals|crossing|bus_stop|motorway_junction)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["natural"="water"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      relation["natural"="water"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["water"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["landuse"~"^(reservoir|basin)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["waterway"~"^(river|stream|canal|drain|ditch|wadi)"](${lat-r_wide},${lon-r_wide},${lat+r_wide},${lon+r_wide});
+      way["building"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      relation["building"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      node["building"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["landuse"~"^(residential|commercial|industrial|retail|military|cemetery|quarry|landfill)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["natural"~"^(glacier|bare_rock|scree|shingle|sand|beach|cliff|peak|ridge|fell|wetland|mud)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      node["natural"~"^(peak|volcano|cliff)"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["landuse"~"^(forest|wood)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["natural"~"^(wood|forest|scrub)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["boundary"~"^(national_park|protected_area)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      relation["boundary"~"^(national_park|protected_area)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["aeroway"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+      way["leisure"~"^(nature_reserve|park)$"](${lat-r_tight},${lon-r_tight},${lat+r_tight},${lon+r_tight});
+    );
+    out tags;
+  `;
+
+  try {
+    const resp = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(blockQuery),
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = await resp.json();
+    const elements = data?.elements ?? [];
+
+    if (elements.length === 0) return { ok: true, reason: null };
+
+    const tags = elements[0]?.tags ?? {};
+    let reason = 'This location is not suitable for crop prediction. Please try agricultural land instead.';
+
+    if (tags.highway) {
+      const rt = tags.highway.replace(/_/g, ' ');
+      reason = `⛔ This is a ${rt} (road). Crops cannot be grown on roads. Try clicking on agricultural land instead.`;
+    } else if (tags.waterway) {
+      const wt = tags.waterway.replace(/_/g, ' ');
+      reason = `💧 This is a ${wt}. Crops cannot be grown on water. Try clicking on dry agricultural land instead.`;
+    } else if (tags.natural === 'water' || tags.water) {
+      const wn = tags.name || 'lake/pond';
+      reason = `🌊 This is a body of water (${wn}). Crops cannot be grown on water. Try clicking on dry agricultural land instead.`;
+    } else if (tags.building) {
+      const bt = typeof tags.building === 'string' && tags.building !== 'yes' ? tags.building : 'structure';
+      reason = `🏠 This location has a ${bt} on it. Crops cannot be grown on buildings. Please select open agricultural land instead.`;
+    } else if (tags.natural === 'glacier') {
+      reason = `🧊 This is a glacier. Crops cannot grow on ice. Please select lower-elevation farmland instead.`;
+    } else if (tags.natural === 'peak' || tags.natural === 'ridge') {
+      const nm = tags.name ? ` (${tags.name})` : '';
+      reason = `🏔️ This is a mountain peak or ridge${nm}. Crops cannot be grown here. Please select a valley or flatland area instead.`;
+    } else if (tags.natural === 'cliff' || tags.natural === 'bare_rock' || tags.natural === 'scree') {
+      reason = `🪨 This is bare rocky terrain (${tags.natural.replace(/_/g,' ')}). Crops cannot grow here. Please select agricultural land in a valley or plain instead.`;
+    } else if (tags.natural === 'wetland' || tags.natural === 'mud') {
+      reason = `🌿 This is wetland or marshy ground. It is not suitable for standard crop prediction. Please select dry agricultural land instead.`;
+    } else if (tags.landuse === 'forest' || tags.natural === 'wood' || tags.natural === 'forest' || tags.natural === 'scrub') {
+      reason = `🌲 This is forested land. Crops cannot be predicted for forests. Please select open agricultural or farmland instead.`;
+    } else if (tags.boundary === 'national_park' || tags.boundary === 'protected_area') {
+      const nm = tags.name ? ` "${tags.name}"` : '';
+      reason = `🛡️ This is a protected area or national park${nm}. Farming is not permitted here. Please select open agricultural land instead.`;
+    } else if (tags.leisure === 'nature_reserve') {
+      reason = `🌿 This is a nature reserve. Farming is restricted here. Please select open agricultural land instead.`;
+    } else if (tags.aeroway) {
+      reason = `✈️ This is airport or runway infrastructure. Crops cannot be grown here. Please select agricultural land instead.`;
+    } else if (tags.landuse === 'military') {
+      reason = `⚠️ This is a military zone. Farming is restricted here. Please select open agricultural land instead.`;
+    } else if (tags.landuse === 'residential' || tags.landuse === 'commercial' || tags.landuse === 'industrial') {
+      reason = `🏙️ This is an urban ${tags.landuse} area. Crops cannot be grown here. Please select open agricultural land outside built-up areas.`;
+    } else if (tags.landuse === 'cemetery') {
+      reason = `⛔ This is a cemetery. Please select agricultural land instead.`;
+    } else if (tags.landuse === 'quarry' || tags.landuse === 'landfill') {
+      reason = `⛔ This land is designated as "${tags.landuse}". It is not suitable for crop prediction. Please select agricultural land instead.`;
+    } else if (tags.landuse) {
+      reason = `⛔ This land is designated as "${tags.landuse}" — not agricultural land. Please select farmland, orchard, or open field instead.`;
+    }
+
+    return { ok: false, reason };
+
+  } catch {
+    // Overpass timeout — elevation-based fallback
+    if (elevationM !== null && elevationM > 2500) {
+      return {
+        ok: false,
+        reason: `🏔️ Could not verify land type, and elevation (${Math.round(elevationM)}m) is too high for crop prediction. This is likely a mountain or rocky terrain. Please select a lower-elevation agricultural area.`
+      };
+    }
+    return { ok: true, reason: null };
+  }
+}
+
+// ── Combined land suitability check ───────────────────────────────────────────
+async function checkLandSuitability(lat, lon, elevationM) {
+  // Elevation hard gate
+  if (elevationM !== null && elevationM > 2800) {
+    return {
+      ok: false,
+      reason: `🏔️ This location is at ${Math.round(elevationM)}m elevation — this is mountain or glacier terrain above KPK's agricultural limit of 2800m. Please select a valley, plain, or lower-elevation farmland instead.`
+    };
+  }
+
+  // Layer 3: Nominatim classification (fast, reliable for well-tagged features)
+  const nominatimResult = await classifyLandViaNominatim(lat, lon, elevationM);
+  if (nominatimResult.ok === false) {
+    return { ok: false, reason: nominatimResult.reason };
+  }
+  if (nominatimResult.ok === true) {
+    return { ok: true, reason: null }; // confirmed farmland
+  }
+
+  // Layer 4: Overpass fine-grained tag check (catches untagged-by-Nominatim features)
+  return await checkLandViaOverpass(lat, lon, elevationM);
+}
+// ── Map click handler ─────────────────────────────────────────────────────────
+map.on('click', async (e) => {
+  const { lat, lng } = e.latlng;
+  lastLat = lat;
+  lastLon = lng;
+
+  if (currentMarker) map.removeLayer(currentMarker);
+  currentMarker = L.marker([lat, lng], { icon: clickIcon }).addTo(map);
+  document.getElementById('map-hint').classList.add('hidden');
+
+  // ── Layer 1: KPK boundary (instant) ────────────────────────────────────────
+  if (!pointInPolygon(lat, lng, KPK_POLYGON)) {
+    document.getElementById('error-msg').textContent =
+      'This location is outside Khyber Pakhtunkhwa. AgriPredict only works within KPK.';
+    showState('error');
+    document.getElementById('status-text').textContent = 'Outside KPK';
+    return;
+  }
+
+  showState('loading');
+  document.getElementById('loading-coords').textContent = `${lat.toFixed(4)}°N  ${lng.toFixed(4)}°E`;
+  document.getElementById('status-text').textContent = 'Checking elevation...';
+
+  // ── Layer 2: Elevation pre-check (fast, before Overpass) ───────────────────
+  const elevM = await getElevation(lat, lng);
+
+  if (elevM !== null && elevM > 2800) {
+    document.getElementById('error-msg').textContent =
+      `Elevation ${Math.round(elevM)}m — above KPK's agricultural ceiling (2800m). This is likely a glacier, bare mountain, or high-altitude rock. Please select a valley or lower-elevation land.`;
+    showState('error');
+    document.getElementById('status-text').textContent = 'Too high — not farmable';
+    return;
+  }
+
+  // ── Layers 3 & 4: Land suitability check (Nominatim + Overpass) ─────────────
+  document.getElementById('status-text').textContent = 'Identifying land type...';
+
+  const { ok, reason } = await checkLandSuitability(lat, lng, elevM);
+  if (!ok) {
+    document.getElementById('error-msg').textContent = reason;
+    showState('error');
+    document.getElementById('status-text').textContent = 'Not agricultural land';
+    return;
+  }
+
+  await runPrediction(lat, lng, elevM);
+});
+
+// ── Run prediction ────────────────────────────────────────────────────────────
+async function runPrediction(lat, lon, elevM) {
+  document.getElementById('loading-coords').textContent =
+    `${lat.toFixed(4)}°N  ${lon.toFixed(4)}°E`;
+  document.getElementById('status-text').textContent = 'Fetching satellite data...';
+
+  try {
+    const resp = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lon }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error || `Server error ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    renderResult(data);
+    showState('result');
+    document.getElementById('status-text').textContent =
+      `${data.prediction} · ${data.elapsed_ms}ms`;
+
+    // Fetch validation async (non-blocking)
+    if (data.district && data.district !== 'Unknown') {
+      fetchValidation(data.district, data.prediction);
+    }
+
+  } catch (err) {
+    document.getElementById('error-msg').textContent = err.message;
+    showState('error');
+    document.getElementById('status-text').textContent = 'Error';
+  }
+}
+
+// ── Render result ─────────────────────────────────────────────────────────────
+function renderResult(data) {
+  const { prediction, confidence, alternatives, features, district, zone, model, elapsed_ms } = data;
+
+  // Crop + emoji
+  document.getElementById('pred-emoji').textContent = CROP_EMOJI[prediction] || '🌿';
+  document.getElementById('pred-crop-name').textContent = prediction;
+
+  // Confidence bar
+  const pct = Math.round(confidence * 100);
+  setTimeout(() => {
+    document.getElementById('conf-bar').style.width = pct + '%';
+  }, 50);
+  document.getElementById('conf-value').textContent = pct + '%';
+
+  // Meta chips
+  const meta = document.getElementById('pred-meta');
+  meta.innerHTML = '';
+  const chips = [
+    { text: model, cls: '' },
+    { text: `${elapsed_ms}ms`, cls: '' },
+    { text: district !== 'Unknown' ? district : '—', cls: '' },
+    zone ? { text: `Zone ${zone.zone_id}: ${zone.zone_name}`, cls: 'zone-chip', color: zone.zone_color } : null,
+  ].filter(Boolean);
+
+  chips.forEach(c => {
+    const el = document.createElement('span');
+    el.className = 'meta-chip ' + (c.cls || '');
+    el.textContent = c.text;
+    if (c.color) el.style.color = c.color;
+    meta.appendChild(el);
+  });
+
+  // Alternatives
+  const altList = document.getElementById('alt-list');
+  altList.innerHTML = '';
+  alternatives.forEach(a => {
+    const pct2 = Math.round(a.confidence * 100);
+    altList.innerHTML += `
+      <div class="alt-item">
+        <span style="font-size:16px">${CROP_EMOJI[a.crop] || '🌿'}</span>
+        <span class="alt-name">${a.crop}</span>
+        <div class="alt-bar-track">
+          <div class="alt-bar-fill" style="width:${pct2}%" data-pct="${pct2}"></div>
+        </div>
+        <span class="alt-pct">${pct2}%</span>
+      </div>`;
+  });
+
+  // Stats grid
+  const grid = document.getElementById('stats-grid');
+  grid.innerHTML = '';
+  STAT_CONFIG.forEach(s => {
+    const val = features[s.key];
+    grid.innerHTML += `
+      <div class="stat-cell">
+        <div class="stat-key">${s.label}</div>
+        <div class="stat-val">${val !== undefined ? val : '—'}<span class="stat-unit">${s.unit}</span></div>
+      </div>`;
+  });
+
+  // Validation placeholder
+  document.getElementById('val-source').textContent = 'Loading district data...';
+  document.getElementById('val-crops').innerHTML = '';
+}
+
+// ── Fetch + render validation ─────────────────────────────────────────────────
+async function fetchValidation(district, prediction) {
+  try {
+    const resp = await fetch(`/validate?district=${encodeURIComponent(district)}`);
+    const data = await resp.json();
+
+    document.getElementById('val-source').textContent =
+      `Source: ${data.source}  ·  District: ${data.district}`;
+
+    const container = document.getElementById('val-crops');
+    container.innerHTML = '';
+
+    if (!data.crops || data.crops.length === 0) {
+      container.innerHTML = '<span style="font-size:12px;color:var(--text-dim)">No data available for this district</span>';
+      return;
+    }
+
+    const predLower = prediction.toLowerCase();
+    data.crops.forEach((c, i) => {
+      const isMatch = c.crop.toLowerCase() === predLower;
+      container.innerHTML += `
+        <div class="val-crop-row">
+          <span class="val-rank">${i + 1}.</span>
+          <span class="val-crop-name">${CROP_EMOJI[c.crop] || '🌿'} ${c.crop}</span>
+          <span class="val-season-chip">${c.season}</span>
+          <span class="val-match">${isMatch ? '✅' : ''}</span>
+        </div>`;
+    });
+
+    // Add agreement note
+    const crops = data.crops.map(c => c.crop.toLowerCase());
+    if (crops.includes(predLower)) {
+      container.innerHTML += `<div style="margin-top:10px;font-family:'DM Mono',monospace;font-size:10px;color:var(--green-light)">
+        ✅ AI prediction agrees with district records</div>`;
+    } else {
+      container.innerHTML += `<div style="margin-top:10px;font-family:'DM Mono',monospace;font-size:10px;color:var(--stone)">
+        ⚠ Prediction differs from dominant district crops — check local conditions</div>`;
+    }
+  } catch (_) {
+    document.getElementById('val-source').textContent = 'Validation unavailable';
+  }
+}
+
+// ── State machine ─────────────────────────────────────────────────────────────
+function showState(state) {
+  ['idle', 'loading', 'error', 'result'].forEach(s => {
+    const el = document.getElementById(`state-${s}`);
+    if (s === 'loading' || s === 'error' || s === 'result') {
+      el.style.display = s === state ? (s === 'result' ? 'flex' : 'flex') : 'none';
+    } else {
+      el.style.display = s === state ? 'flex' : 'none';
+    }
+  });
+}
+
+function resetToIdle() {
+  showState('idle');
+  document.getElementById('status-text').textContent = 'Ready';
+  document.getElementById('map-hint').classList.remove('hidden');
+  if (currentMarker) { map.removeLayer(currentMarker); currentMarker = null; }
+}
+
+// Animate alt bars after render
+const observer = new MutationObserver(() => {
+  document.querySelectorAll('.alt-bar-fill[data-pct]').forEach(el => {
+    const pct = el.dataset.pct;
+    setTimeout(() => { el.style.width = pct + '%'; }, 100);
+    delete el.dataset.pct;
+  });
+});
+observer.observe(document.getElementById('alt-list'), { childList: true });
+</script>
+</body>
+</html>
